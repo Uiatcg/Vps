@@ -48,22 +48,44 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const body = await req.json();
   const { action } = body;
-  let status: ServerStatus | null = null;
 
-  if (action === "start") status = ServerStatus.STARTING;
-  else if (action === "stop") status = ServerStatus.STOPPING;
-  else if (action === "restart") status = ServerStatus.RESTARTING;
-  else if (action === "kill") status = ServerStatus.OFFLINE;
+  const server = await prisma.server.findUnique({
+    where: { id: params.id },
+    include: { node: { select: { fqdn: true, ip: true, daemonPort: true, daemonKey: true } } },
+  });
+  if (!server) return NextResponse.json({ message: "Not found" }, { status: 404 });
+  if (!server.containerId) return NextResponse.json({ message: "Container not provisioned" }, { status: 400 });
+
+  const daemonUrl = server.node.fqdn || "http://" + (server.node.ip || "localhost") + ":" + (server.node.daemonPort || 8080);
+  let daemonPath = "";
+  let newStatus = "ONLINE";
+
+  if (action === "start") { daemonPath = "/api/containers/" + server.containerId + "/start"; newStatus = "STARTING"; }
+  else if (action === "stop") { daemonPath = "/api/containers/" + server.containerId + "/stop"; newStatus = "OFFLINE"; }
+  else if (action === "restart") { daemonPath = "/api/containers/" + server.containerId + "/restart"; newStatus = "STARTING"; }
+  else if (action === "kill") { daemonPath = "/api/containers/" + server.containerId + "/kill"; newStatus = "OFFLINE"; }
   else return NextResponse.json({ message: "Invalid action" }, { status: 400 });
 
-  const server = await prisma.server.update({
+  try {
+    const res = await fetch(daemonUrl + daemonPath, {
+      method: "POST", headers: { "x-daemon-key": server.node.daemonKey },
+    });
+    if (!res.ok) {
+      const err = await res.text().catch(() => "daemon error");
+      return NextResponse.json({ message: err }, { status: 502 });
+    }
+  } catch (e) {
+    return NextResponse.json({ message: "Failed to contact daemon: " + (e instanceof Error ? e.message : String(e)) }, { status: 502 });
+  }
+
+  const updated = await prisma.server.update({
     where: { id: params.id },
-    data: { status },
+    data: { status: newStatus as ServerStatus },
   });
 
   await prisma.activityLog.create({
-    data: { serverId: params.id, userId: auth.user.id, title: `Server ${action}`, detail: `Server ${server.name} action: ${action}`, status: "SUCCESS" },
+    data: { serverId: params.id, userId: auth.user.id, title: "Server " + action, detail: "Server " + server.name + " action: " + action, status: "SUCCESS" },
   });
 
-  return NextResponse.json({ server });
+  return NextResponse.json({ server: updated });
 }

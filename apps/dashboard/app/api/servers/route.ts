@@ -27,7 +27,7 @@ function getEnvForServer(server: any, software: string, version: string): string
   }
   return [
     `TYPE=${type}`,
-    `VERSION=${version || "latest"}`,
+    `VERSION=${version || "LATEST"}`,
     `EULA=TRUE`,
     `MEMORY=${Math.max(512, server.ram)}M`,
     `ONLINE_MODE=FALSE`,
@@ -37,7 +37,7 @@ function getEnvForServer(server: any, software: string, version: string): string
     `MAX_PLAYERS=20`,
     `DIFFICULTY=easy`,
     `MODE=survival`,
-    `JAVA_VERSION=21`,
+    `JAVA_VERSION=21-jdk=21`,
   ];
 }
 
@@ -45,11 +45,6 @@ async function createContainerOnDaemon(node: any, server: any, software: string,
   let daemonUrl: string;
   if (node.fqdn?.startsWith("http")) {
     daemonUrl = node.fqdn;
-    const parsed = new URL(daemonUrl);
-    const portInUrl = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
-    if (node.daemonPort && portInUrl !== String(node.daemonPort)) {
-      daemonUrl = `${parsed.protocol}//${parsed.hostname}:${node.daemonPort}`;
-    }
   } else {
     daemonUrl = `http://${node.ip || "localhost"}:${node.daemonPort || 8080}`;
   }

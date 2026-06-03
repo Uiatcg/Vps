@@ -7,9 +7,20 @@ interface ConsolePayload {
   data: string;
 }
 
+const activeSockets = new Set();
+
+function keepAlive(ws: WebSocket) {
+  const interval = setInterval(() => {
+    if (ws.readyState === ws.OPEN) {
+      ws.ping();
+    }
+  }, 25000);
+  ws.on("close", () => clearInterval(interval));
+}
+
 export function handleConsoleWebSocket(wss: WebSocketServer) {
-  wss.on("connection", async (socket: WebSocket, request) => {
-    try {
+     
+  wss.on("connection", async (socket: WebSocket, request) => {    try {
       const url = new URL(request.url ?? "/", "http://localhost");
       const containerId = url.searchParams.get("containerId");
       const token = url.searchParams.get("token");

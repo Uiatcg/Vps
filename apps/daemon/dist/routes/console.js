@@ -3,6 +3,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.handleConsoleWebSocket = handleConsoleWebSocket;
 const docker_1 = require("../lib/docker");
 const auth_1 = require("../lib/auth");
+const activeSockets = new Set();
+function keepAlive(ws) {
+    const interval = setInterval(() => {
+        if (ws.readyState === ws.OPEN) {
+            ws.ping();
+        }
+    }, 25000);
+    ws.on("close", () => clearInterval(interval));
+}
 function handleConsoleWebSocket(wss) {
     wss.on("connection", async (socket, request) => {
         try {
