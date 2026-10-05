@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16
+    network_mode: host
+    environment:
+      POSTGRES_USER: ryzen
+      POSTGRES_PASSWORD: ryzen
+      POSTGRES_DB: ryzenpanel
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ryzen -h 127.0.0.1"]
+      interval: 3s
+      retries: 30
+
+  dashboard:
+    image: node:20-bookworm
+    working_dir: /workspace
+    network_mode: host
+    volumes:
+      - .:/workspace
+    env_file: .env
+    environment:
+      IS_ALLOY: ${IS_ALLOY:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      bash -lc "corepack enable && pnpm install --config.confirmModulesPurge=false &&
+      pnpm --filter @ryzenpanel/shared build &&
+      npx prisma generate --schema prisma/schema.prisma &&
+      npx prisma db push --skip-generate --schema prisma/schema.prisma &&
+      (npx tsx scripts/seed.ts || true) &&
+      cd apps/dashboard && npx next dev -p 3000 -H 0.0.0.0"
